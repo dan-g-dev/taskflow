@@ -1,19 +1,46 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ShieldAlert, Briefcase, Code2, ArrowRight } from 'lucide-react';
+import Link from 'next/link';
 import { useAuth } from '../context/AuthContext';
 import type { UserRole } from '../../backend/types';
+
+function Mark() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden>
+      <rect x="2" y="3" width="10" height="4" rx="2" fill="var(--accent)" />
+      <rect x="6" y="9" width="14" height="4" rx="2" fill="var(--accent)" opacity="0.65" />
+      <rect x="3" y="15" width="8" height="4" rx="2" fill="var(--accent)" opacity="0.35" />
+    </svg>
+  );
+}
+
+function Field({
+  label,
+  id,
+  children,
+}: {
+  label: string;
+  id: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
 
 export const AuthView: React.FC = () => {
   const { login, register, switchDemoUser } = useAuth();
   const [isRegister, setIsRegister] = useState(false);
-  
-  // Login fields
-  const [email, setEmail] = useState('admin@taskflow.io');
-  const [password, setPassword] = useState('password123');
 
-  // Register fields
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [registerEmail, setRegisterEmail] = useState('');
@@ -30,7 +57,7 @@ export const AuthView: React.FC = () => {
     try {
       await login(email.trim(), password);
     } catch (err: any) {
-      setError(err.message || 'Login failed');
+      setError(err.message || 'Could not sign in. Check your email and password.');
     } finally {
       setLoading(false);
     }
@@ -46,215 +73,175 @@ export const AuthView: React.FC = () => {
         password: registerPassword,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        role: selectedRole
+        role: selectedRole,
       });
     } catch (err: any) {
-      setError(err.message || 'Registration failed');
+      setError(err.message || 'Could not create the account. Try again.');
     } finally {
       setLoading(false);
     }
   };
 
+  const switchMode = (register: boolean) => {
+    setError(null);
+    setIsRegister(register);
+  };
+
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6">
-      <div className="w-full max-w-md space-y-6">
-        {/* Brand Logo & Headline */}
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white font-extrabold text-xl flex items-center justify-center mx-auto shadow-lg shadow-blue-500/20">
-            TF
+    <div className="landing min-h-screen">
+      <header className="mx-auto flex h-16 w-full max-w-5xl items-center px-6">
+        <Link href="/" className="wordmark flex items-center gap-2 text-lg font-bold">
+          <Mark />
+          TaskFlow
+        </Link>
+      </header>
+
+      <main className="mx-auto w-full max-w-[400px] px-6 pt-12 pb-24 sm:pt-20">
+        <h1 className="text-4xl leading-tight font-bold">
+          {isRegister ? 'Create your account' : 'Sign in'}
+        </h1>
+        <p className="mt-3" style={{ color: 'var(--muted)' }}>
+          {isRegister
+            ? 'Pick the role that fits how you will use TaskFlow.'
+            : 'Welcome back. Enter your details to continue.'}
+        </p>
+
+        {error && (
+          <div
+            role="alert"
+            className="mt-6 rounded-lg border px-3.5 py-3 text-sm"
+            style={{ background: '#fdeeee', borderColor: '#f3c4c6', color: '#a3161b' }}
+          >
+            {error}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">TaskFlow</h1>
-          <p className="text-xs sm:text-sm text-slate-400">
-            Project & Team Management Platform with Backend RBAC
-          </p>
-        </div>
+        )}
 
-        {/* 1-Click Demo Logins for evaluators */}
-        <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 space-y-2.5">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
-            <span>Instant Demo Login (Evaluate RBAC):</span>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => switchDemoUser('ADMIN')}
-              className="p-2.5 bg-slate-900/90 hover:bg-slate-900 border border-slate-700 hover:border-red-500/50 rounded-xl text-left transition-all cursor-pointer group"
-            >
-              <div className="flex items-center gap-1.5 text-red-400 font-bold text-xs mb-0.5">
-                <ShieldAlert className="w-3.5 h-3.5" />
-                <span>Admin</span>
-              </div>
-              <span className="text-[10px] text-slate-400 block truncate">Full workspace control</span>
+        {!isRegister ? (
+          <form onSubmit={handleLoginSubmit} className="mt-8 space-y-5">
+            <Field label="Email" id="email">
+              <input
+                id="email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="field"
+                placeholder="you@company.com"
+              />
+            </Field>
+            <Field label="Password" id="password">
+              <input
+                id="password"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="field"
+              />
+            </Field>
+            <button type="submit" disabled={loading} className="btn w-full justify-center">
+              {loading ? 'Signing in…' : 'Sign in'}
             </button>
-
-            <button
-              type="button"
-              onClick={() => switchDemoUser('MANAGER')}
-              className="p-2.5 bg-slate-900/90 hover:bg-slate-900 border border-slate-700 hover:border-blue-500/50 rounded-xl text-left transition-all cursor-pointer group"
-            >
-              <div className="flex items-center gap-1.5 text-blue-400 font-bold text-xs mb-0.5">
-                <Briefcase className="w-3.5 h-3.5" />
-                <span>Manager</span>
-              </div>
-              <span className="text-[10px] text-slate-400 block truncate">Projects & assignments</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => switchDemoUser('DEVELOPER')}
-              className="p-2.5 bg-slate-900/90 hover:bg-slate-900 border border-slate-700 hover:border-purple-500/50 rounded-xl text-left transition-all cursor-pointer group"
-            >
-              <div className="flex items-center gap-1.5 text-purple-400 font-bold text-xs mb-0.5">
-                <Code2 className="w-3.5 h-3.5" />
-                <span>Developer</span>
-              </div>
-              <span className="text-[10px] text-slate-400 block truncate">Status & tasks</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Main Card: Login or Register */}
-        <div className="bg-slate-800/50 backdrop-blur-md border border-slate-700/60 rounded-2xl p-6 shadow-2xl">
-          {error && (
-            <div className="p-3 mb-4 rounded-lg bg-red-500/20 border border-red-500/30 text-red-300 text-xs font-medium">
-              {error}
+          </form>
+        ) : (
+          <form onSubmit={handleRegisterSubmit} className="mt-8 space-y-5">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="First name" id="firstName">
+                <input
+                  id="firstName"
+                  type="text"
+                  required
+                  autoComplete="given-name"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  className="field"
+                />
+              </Field>
+              <Field label="Last name" id="lastName">
+                <input
+                  id="lastName"
+                  type="text"
+                  required
+                  autoComplete="family-name"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  className="field"
+                />
+              </Field>
             </div>
-          )}
-
-          {!isRegister ? (
-            /* Login Form */
-            <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-300 mb-1">Email Address</label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                  placeholder="name@taskflow.io"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-300 mb-1">Password</label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                  placeholder="••••••••"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs shadow-md transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            <Field label="Email" id="registerEmail">
+              <input
+                id="registerEmail"
+                type="email"
+                required
+                autoComplete="email"
+                value={registerEmail}
+                onChange={(e) => setRegisterEmail(e.target.value)}
+                className="field"
+                placeholder="you@company.com"
+              />
+            </Field>
+            <Field label="Password" id="registerPassword">
+              <input
+                id="registerPassword"
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={registerPassword}
+                onChange={(e) => setRegisterPassword(e.target.value)}
+                className="field"
+                placeholder="At least 6 characters"
+              />
+            </Field>
+            <Field label="Role" id="role">
+              <select
+                id="role"
+                value={selectedRole}
+                onChange={(e) => setSelectedRole(e.target.value as UserRole)}
+                className="field"
               >
-                <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+                <option value="DEVELOPER">Developer: works on assigned tasks</option>
+                <option value="MANAGER">Manager: plans projects and assigns tasks</option>
+                <option value="ADMIN">Admin: full control of the workspace</option>
+              </select>
+            </Field>
+            <button type="submit" disabled={loading} className="btn w-full justify-center">
+              {loading ? 'Creating account…' : 'Create account'}
+            </button>
+          </form>
+        )}
 
-              <div className="text-center pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsRegister(true)}
-                  className="text-slate-400 hover:text-white transition-colors cursor-pointer"
-                >
-                  Need an account? <span className="text-blue-400 font-semibold underline">Register here</span>
-                </button>
-              </div>
-            </form>
-          ) : (
-            /* Register Form */
-            <form onSubmit={handleRegisterSubmit} className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">First Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    className="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-2 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                    placeholder="Alex"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Last Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    className="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-2 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                    placeholder="Taylor"
-                  />
-                </div>
-              </div>
+        <p className="mt-6 text-sm" style={{ color: 'var(--muted)' }}>
+          {isRegister ? 'Already have an account? ' : 'No account yet? '}
+          <button
+            type="button"
+            onClick={() => switchMode(!isRegister)}
+            className="font-semibold underline underline-offset-4"
+            style={{ color: 'var(--ink)' }}
+          >
+            {isRegister ? 'Sign in' : 'Create one'}
+          </button>
+        </p>
 
-              <div>
-                <label className="block font-semibold text-slate-300 mb-1">Email Address</label>
-                <input
-                  type="email"
-                  required
-                  value={registerEmail}
-                  onChange={(e) => setRegisterEmail(e.target.value)}
-                  className="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-2 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                  placeholder="alex.taylor@company.com"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-300 mb-1">Password</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={registerPassword}
-                  onChange={(e) => setRegisterPassword(e.target.value)}
-                  className="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-2 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                  placeholder="At least 6 characters"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-300 mb-1">Role (RBAC)</label>
-                <select
-                  value={selectedRole}
-                  onChange={(e) => setSelectedRole(e.target.value as UserRole)}
-                  className="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-2 text-white focus:outline-none focus:border-blue-500"
-                >
-                  <option value="DEVELOPER">Developer (Work on assigned tasks)</option>
-                  <option value="MANAGER">Project Manager (Manage projects & tasks)</option>
-                  <option value="ADMIN">Administrator (Full permissions)</option>
-                </select>
-              </div>
-
+        <div className="mt-10 border-t pt-8" style={{ borderColor: 'var(--line)' }}>
+          <p className="text-sm font-medium">Try a demo account</p>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {(['ADMIN', 'MANAGER', 'DEVELOPER'] as UserRole[]).map((role) => (
               <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs shadow-md transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                key={role}
+                type="button"
+                onClick={() => switchDemoUser(role)}
+                className="btn-quiet"
               >
-                <span>{loading ? 'Creating account...' : 'Create Account'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                {role.charAt(0) + role.slice(1).toLowerCase()}
               </button>
-
-              <div className="text-center pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsRegister(false)}
-                  className="text-slate-400 hover:text-white transition-colors cursor-pointer"
-                >
-                  Already have an account? <span className="text-blue-400 font-semibold underline">Sign In</span>
-                </button>
-              </div>
-            </form>
-          )}
+            ))}
+          </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

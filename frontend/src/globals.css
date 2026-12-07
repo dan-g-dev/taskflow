@@ -27,3 +27,83 @@
   background: #94a3b8;
 }
 
+
+/* ---------- Landing page (scoped to .landing) ---------- */
+.landing {
+  --ink: #14161f;
+  --muted: #5d6475;
+  --paper: #f5f6f9;
+  --surface: #ffffff;
+  --line: #e1e4ec;
+  --accent: #2b44ff;
+  --accent-ink: #ffffff;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.landing h1,
+.landing h2,
+.landing .wordmark {
+  font-family: 'Bricolage Grotesque', 'Instrument Sans', system-ui, sans-serif;
+  letter-spacing: -0.035em;
+}
+.landing a:focus-visible,
+.landing button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.landing .btn {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 15px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  transition: background-color 0.15s ease;
+}
+.landing .btn:hover { background: #1f33d6; }
+
+.landing .board-card {
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing .board-card { transition: none; }
+}
+
+/* ---------- Sign-in / register form fields ---------- */
+.landing .field {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.landing .field::placeholder { color: #9aa1b2; }
+.landing .field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(43, 68, 255, 0.15);
+}
+.landing .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.landing .btn-quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 500;
+  transition: border-color 0.15s ease;
+}
+.landing .btn-quiet:hover { border-color: #b9bfce; }
