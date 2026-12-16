@@ -3,6 +3,8 @@
 # Run against a fresh-ish backend at localhost:4000.
 set -uo pipefail
 BASE="http://localhost:4000"
+# Windows-style /tmp path so curl.exe can read upload files under Git Bash (falls back to /tmp on Mac/Linux)
+TMPW=$(cygpath -m /tmp 2>/dev/null || echo /tmp)
 PASS=0
 FAIL=0
 
@@ -33,6 +35,9 @@ done
 ADMIN_TOKEN=$(cat /tmp/login_admin@taskflow.io.json | jget token)
 MANAGER_TOKEN=$(cat /tmp/login_manager@taskflow.io.json | jget token)
 DEV_TOKEN=$(cat /tmp/login_david@taskflow.io.json | jget token)
+# Look up real user IDs instead of hardcoding them (depends on the seed, not on a specific database)
+ADMIN_ID=$(cat /tmp/login_admin@taskflow.io.json | jget user.id)
+DEV_ID=$(cat /tmp/login_david@taskflow.io.json | jget user.id)
 
 echo "== 3. Wrong password rejected =="
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/auth/login" \
@@ -122,7 +127,7 @@ check "delete own comment -> 200" "200" "$CODE"
 echo "== 15. File upload + download + delete =="
 echo "smoke test file contents" > /tmp/smoketest.txt
 CODE=$(curl -s -o /tmp/attach.json -w "%{http_code}" -X POST "$BASE/api/tasks/$TASK_ID/attachments" \
-  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@/tmp/smoketest.txt;type=text/plain")
+  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@$TMPW/smoketest.txt;type=text/plain")
 check "upload attachment -> 201" "201" "$CODE"
 ATTACHMENT_ID=$(cat /tmp/attach.json | jget attachment.id)
 
@@ -139,7 +144,7 @@ check "delete attachment -> 200" "200" "$CODE"
 echo "== 16. Rejected file type =="
 echo "fake exe" > /tmp/smoketest.exe
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/tasks/$TASK_ID/attachments" \
-  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@/tmp/smoketest.exe;type=application/x-msdownload")
+  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@$TMPW/smoketest.exe;type=application/x-msdownload")
 check "reject .exe upload -> 400" "400" "$CODE"
 
 echo "== 17. Notifications =="
@@ -171,25 +176,25 @@ check "create team -> 201" "201" "$CODE"
 TEAM_ID=$(cat /tmp/team.json | jget team.id)
 
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/teams/$TEAM_ID/members" \
-  -H "Content-Type: application/json" -H "Authorization: Bearer $MANAGER_TOKEN" -d '{"userId":"7"}')
+  -H "Content-Type: application/json" -H "Authorization: Bearer $MANAGER_TOKEN" -d "{\"userId\":\"$DEV_ID\"}")
 check "add team member -> 201" "201" "$CODE"
 
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/teams/$TEAM_ID" -H "Authorization: Bearer $MANAGER_TOKEN")
 check "delete team -> 200" "200" "$CODE"
 
 echo "== 22. Organization admin actions =="
-CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X PUT "$BASE/api/organization/users/7/role" \
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X PUT "$BASE/api/organization/users/$DEV_ID/role" \
   -H "Content-Type: application/json" -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"role":"MANAGER"}')
 check "admin changes role -> 200" "200" "$CODE"
 # revert
-curl -s -X PUT "$BASE/api/organization/users/7/role" -H "Content-Type: application/json" -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"role":"DEVELOPER"}' > /dev/null
+curl -s -X PUT "$BASE/api/organization/users/$DEV_ID/role" -H "Content-Type: application/json" -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"role":"DEVELOPER"}' > /dev/null
 
-CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X PUT "$BASE/api/organization/users/7/role" \
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X PUT "$BASE/api/organization/users/$DEV_ID/role" \
   -H "Content-Type: application/json" -H "Authorization: Bearer $DEV_TOKEN" -d '{"role":"ADMIN"}')
 check "non-admin changes role -> 403" "403" "$CODE"
 
 echo "== 23. Admin cannot remove self =="
-CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/organization/users/5" -H "Authorization: Bearer $ADMIN_TOKEN")
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/organization/users/$ADMIN_ID" -H "Authorization: Bearer $ADMIN_TOKEN")
 check "admin removes self -> 400" "400" "$CODE"
 
 echo "== 24. Dashboard + activity feed =="
