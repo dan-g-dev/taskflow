@@ -3,6 +3,8 @@
 # Run against a fresh-ish backend at localhost:4000.
 set -uo pipefail
 BASE="http://localhost:4000"
+# Windows-style /tmp path so curl.exe can read upload files under Git Bash (falls back to /tmp on Mac/Linux)
+TMPW=$(cygpath -m /tmp 2>/dev/null || echo /tmp)
 PASS=0
 FAIL=0
 
@@ -33,6 +35,9 @@ done
 ADMIN_TOKEN=$(cat /tmp/login_admin@taskflow.io.json | jget token)
 MANAGER_TOKEN=$(cat /tmp/login_manager@taskflow.io.json | jget token)
 DEV_TOKEN=$(cat /tmp/login_david@taskflow.io.json | jget token)
+# Look up real user IDs instead of hardcoding them (depends on the seed, not on a specific database)
+ADMIN_ID=$(cat /tmp/login_admin@taskflow.io.json | jget user.id)
+DEV_ID=$(cat /tmp/login_david@taskflow.io.json | jget user.id)
 
 echo "== 3. Wrong password rejected =="
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/auth/login" \
@@ -122,7 +127,7 @@ check "delete own comment -> 200" "200" "$CODE"
 echo "== 15. File upload + download + delete =="
 echo "smoke test file contents" > /tmp/smoketest.txt
 CODE=$(curl -s -o /tmp/attach.json -w "%{http_code}" -X POST "$BASE/api/tasks/$TASK_ID/attachments" \
-  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@/tmp/smoketest.txt;type=text/plain")
+  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@$TMPW/smoketest.txt;type=text/plain")
 check "upload attachment -> 201" "201" "$CODE"
 ATTACHMENT_ID=$(cat /tmp/attach.json | jget attachment.id)
 
@@ -139,7 +144,7 @@ check "delete attachment -> 200" "200" "$CODE"
 echo "== 16. Rejected file type =="
 echo "fake exe" > /tmp/smoketest.exe
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/tasks/$TASK_ID/attachments" \
-  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@/tmp/smoketest.exe;type=application/x-msdownload")
+  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@$TMPW/smoketest.exe;type=application/x-msdownload")
 check "reject .exe upload -> 400" "400" "$CODE"
 
 echo "== 17. Notifications =="
@@ -171,25 +176,25 @@ check "create team -> 201" "201" "$CODE"
 TEAM_ID=$(cat /tmp/team.json | jget team.id)
 
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/teams/$TEAM_ID/members" \
-  -H "Content-Type: application/json" -H "Authorization: Bearer $MANAGER_TOKEN" -d '{"userId":"7"}')
+  -H "Content-Type: application/json" -H "Authorization: Bearer $MANAGER_TOKEN" -d "{\"userId\":\"$DEV_ID\"}")
 check "add team member -> 201" "201" "$CODE"
 
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/teams/$TEAM_ID" -H "Authorization: Bearer $MANAGER_TOKEN")
 check "delete team -> 200" "200" "$CODE"
 
 echo "== 22. Organization admin actions =="
-CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X PUT "$BASE/api/organization/users/7/role" \
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X PUT "$BASE/api/organization/users/$DEV_ID/role" \
   -H "Content-Type: application/json" -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"role":"MANAGER"}')
 check "admin changes role -> 200" "200" "$CODE"
 # revert
-curl -s -X PUT "$BASE/api/organization/users/7/role" -H "Content-Type: application/json" -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"role":"DEVELOPER"}' > /dev/null
+curl -s -X PUT "$BASE/api/organization/users/$DEV_ID/role" -H "Content-Type: application/json" -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"role":"DEVELOPER"}' > /dev/null
 
-CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X PUT "$BASE/api/organization/users/7/role" \
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X PUT "$BASE/api/organization/users/$DEV_ID/role" \
   -H "Content-Type: application/json" -H "Authorization: Bearer $DEV_TOKEN" -d '{"role":"ADMIN"}')
 check "non-admin changes role -> 403" "403" "$CODE"
 
 echo "== 23. Admin cannot remove self =="
-CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/organization/users/5" -H "Authorization: Bearer $ADMIN_TOKEN")
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/organization/users/$ADMIN_ID" -H "Authorization: Bearer $ADMIN_TOKEN")
 check "admin removes self -> 400" "400" "$CODE"
 
 echo "== 24. Dashboard + activity feed =="
@@ -198,7 +203,77 @@ check "GET dashboard -> 200" "200" "$CODE"
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" "$BASE/api/activity" -H "Authorization: Bearer $ADMIN_TOKEN")
 check "GET activity -> 200" "200" "$CODE"
 
-echo "== 25. Cleanup: delete QA task and project =="
+echo "== 25. Cross-org isolation: every ID in the request must belong to the caller's org =="
+# Org A = seeded workspace. Org B = the throwaway org registered in section 4 (NEWORG_TOKEN is its ADMIN).
+A_USER_ID=$(cat /tmp/login_david@taskflow.io.json | jget user.id)
+B_USER_ID=$(cat /tmp/reg.json | jget user.id)
+
+# Org A: a team and a project, with David (org A) as a legitimate member
+curl -s -o /tmp/a_team.json -X POST "$BASE/api/teams" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" -d '{"name":"Org A Team"}'
+A_TEAM_ID=$(cat /tmp/a_team.json | jget team.id)
+curl -s -o /dev/null -X POST "$BASE/api/teams/$A_TEAM_ID/members" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" -d "{\"userId\":\"$A_USER_ID\"}"
+curl -s -o /dev/null -X POST "$BASE/api/projects/$PROJECT_ID/members" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" -d "{\"userId\":\"$A_USER_ID\"}"
+
+# Org B: its own team, project and task
+curl -s -o /tmp/b_team.json -X POST "$BASE/api/teams" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $NEWORG_TOKEN" -d '{"name":"Org B Team"}'
+B_TEAM_ID=$(cat /tmp/b_team.json | jget team.id)
+curl -s -o /tmp/b_proj.json -X POST "$BASE/api/projects" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $NEWORG_TOKEN" -d '{"name":"Org B Project"}'
+B_PROJ_ID=$(cat /tmp/b_proj.json | jget project.id)
+curl -s -o /tmp/b_task.json -X POST "$BASE/api/tasks" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $NEWORG_TOKEN" -d "{\"projectId\":\"$B_PROJ_ID\",\"title\":\"Org B task\"}"
+B_TASK_ID=$(cat /tmp/b_task.json | jget task.id)
+
+# Notifications David had before org B tries anything
+NOTIFS_BEFORE=$(curl -s "$BASE/api/notifications" -H "Authorization: Bearer $DEV_TOKEN" | jget notifications.length)
+
+echo "-- teams --"
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/teams/$B_TEAM_ID/members" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $NEWORG_TOKEN" -d "{\"userId\":\"$A_USER_ID\"}")
+check "org B adds org A's user to its own team -> 404" "404" "$CODE"
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/teams/$A_TEAM_ID/members" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $NEWORG_TOKEN" -d "{\"userId\":\"$B_USER_ID\"}")
+check "org B adds its user to org A's team -> 404" "404" "$CODE"
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/teams/$A_TEAM_ID/members/$A_USER_ID" \
+  -H "Authorization: Bearer $NEWORG_TOKEN")
+check "org B removes member from org A's team -> 404" "404" "$CODE"
+
+echo "-- projects --"
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/projects/$B_PROJ_ID/members" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $NEWORG_TOKEN" -d "{\"userId\":\"$A_USER_ID\"}")
+check "org B adds org A's user to its own project -> 404" "404" "$CODE"
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/projects/$PROJECT_ID/members" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $NEWORG_TOKEN" -d "{\"userId\":\"$B_USER_ID\"}")
+check "org B adds its user to org A's project -> 404" "404" "$CODE"
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/projects/$PROJECT_ID/members/$A_USER_ID" \
+  -H "Authorization: Bearer $NEWORG_TOKEN")
+check "org B removes member from org A's project -> 404" "404" "$CODE"
+CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X POST "$BASE/api/projects" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $NEWORG_TOKEN" \
+  -d "{\"name\":\"Uses A team\",\"teamId\":\"$A_TEAM_ID\"}")
+check "org B creates project linked to org A's team -> 404" "404" "$CODE"
+
+echo "-- tasks and notifications --"
+CODE=$(curl -s -o /tmp/leak.json -w "%{http_code}" -X POST "$BASE/api/tasks" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $NEWORG_TOKEN" \
+  -d "{\"projectId\":\"$B_PROJ_ID\",\"title\":\"Assign across orgs\",\"assigneeId\":\"$A_USER_ID\"}")
+check "org B creates task assigned to org A's user -> 404" "404" "$CODE"
+LEAK=$(grep -c "david@taskflow.io" /tmp/leak.json)
+check "response does not leak org A user's email" "0" "$LEAK"
+CODE=$(curl -s -o /tmp/leak2.json -w "%{http_code}" -X PUT "$BASE/api/tasks/$B_TASK_ID" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $NEWORG_TOKEN" \
+  -d "{\"assigneeId\":\"$A_USER_ID\"}")
+check "org B reassigns its task to org A's user -> 404" "404" "$CODE"
+LEAK=$(grep -c "david@taskflow.io" /tmp/leak2.json)
+check "reassign response does not leak org A user's email" "0" "$LEAK"
+NOTIFS_AFTER=$(curl -s "$BASE/api/notifications" -H "Authorization: Bearer $DEV_TOKEN" | jget notifications.length)
+check "org A user received no notification from org B" "$NOTIFS_BEFORE" "$NOTIFS_AFTER"
+
+echo "== 26. Cleanup: delete QA task and project =="
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/tasks/$TASK_ID" -H "Authorization: Bearer $MANAGER_TOKEN")
 check "delete task -> 200" "200" "$CODE"
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/projects/$PROJECT_ID" -H "Authorization: Bearer $MANAGER_TOKEN")
