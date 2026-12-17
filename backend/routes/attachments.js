@@ -17,26 +17,41 @@ const USER_COLS = 'id, organization_id, first_name, last_name, email, role, avat
 const uploadDir = path.join(__dirname, '..', process.env.UPLOAD_DIR || 'uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
-const ALLOWED_MIME_TYPES = [
-  'image/png', 'image/jpeg', 'image/gif', 'image/webp',
-  'application/pdf', 'text/plain', 'text/csv',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/zip'
-];
+// Allowlist: each accepted MIME type maps to the only file extension(s) we accept for it.
+// The client controls both the Content-Type and the filename, so we require them to agree,
+// and we never reuse the client's extension when naming the stored file.
+const ALLOWED_TYPES = {
+  'image/png': ['.png'],
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/gif': ['.gif'],
+  'image/webp': ['.webp'],
+  'application/pdf': ['.pdf'],
+  'text/plain': ['.txt'],
+  'text/csv': ['.csv'],
+  'application/msword': ['.doc'],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+  'application/vnd.ms-excel': ['.xls'],
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+  'application/zip': ['.zip']
+};
+
+function isAllowedUpload(mimetype, originalname) {
+  const exts = ALLOWED_TYPES[mimetype];
+  if (!exts) return false;
+  return exts.includes(path.extname(originalname).toLowerCase());
+}
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + path.extname(file.originalname))
+  // The extension comes from our allowlist (via the checked MIME type), not from the client's filename
+  filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + ALLOWED_TYPES[file.mimetype][0])
 });
 
 const upload = multer({
   storage,
   limits: { fileSize: (Number(process.env.MAX_FILE_SIZE_MB) || 10) * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) return cb(new Error('File type not allowed'));
+    if (!isAllowedUpload(file.mimetype, file.originalname)) return cb(new Error('File type not allowed'));
     cb(null, true);
   }
 });
@@ -98,6 +113,7 @@ attachmentRouter.get('/:id/download', asyncHandler(async (req, res) => {
 
   const filePath = path.join(uploadDir, rows[0].stored_filename);
   if (!fs.existsSync(filePath)) return res.status(404).json({ success: false, error: 'File missing from disk' });
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.download(filePath, rows[0].original_name);
 }));
 

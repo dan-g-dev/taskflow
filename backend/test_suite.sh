@@ -273,6 +273,52 @@ check "reassign response does not leak org A user's email" "0" "$LEAK"
 NOTIFS_AFTER=$(curl -s "$BASE/api/notifications" -H "Authorization: Bearer $DEV_TOKEN" | jget notifications.length)
 check "org A user received no notification from org B" "$NOTIFS_BEFORE" "$NOTIFS_AFTER"
 
+echo "== 25b. Challenge 3: uploads must not be able to run code in the browser =="
+echo '<script>alert(1)</script>' > /tmp/evil.html
+cp /tmp/evil.html /tmp/evil_upper.HTML
+cp /tmp/evil.html /tmp/evil.svg
+
+# Remove an upload again if the (buggy) server accepted it
+drop_upload() {
+  local ID
+  ID=$(cat /tmp/up.json 2>/dev/null | jget attachment.id 2>/dev/null)
+  if [ -n "$ID" ] && [ "$ID" != "undefined" ]; then
+    curl -s -o /dev/null -X DELETE "$BASE/api/attachments/$ID" -H "Authorization: Bearer $DEV_TOKEN"
+  fi
+}
+
+# The attacker controls the filename AND the Content-Type, so they can disagree
+CODE=$(curl -s -o /tmp/up.json -w "%{http_code}" -X POST "$BASE/api/tasks/$TASK_ID/attachments" \
+  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@$TMPW/evil.html;type=text/plain")
+check ".html file claiming to be text/plain -> 400" "400" "$CODE"; drop_upload
+
+CODE=$(curl -s -o /tmp/up.json -w "%{http_code}" -X POST "$BASE/api/tasks/$TASK_ID/attachments" \
+  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@$TMPW/evil_upper.HTML;type=text/plain")
+check ".HTML (uppercase) claiming to be text/plain -> 400" "400" "$CODE"; drop_upload
+
+CODE=$(curl -s -o /tmp/up.json -w "%{http_code}" -X POST "$BASE/api/tasks/$TASK_ID/attachments" \
+  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@$TMPW/evil.svg;type=image/png")
+check ".svg claiming to be image/png -> 400" "400" "$CODE"; drop_upload
+
+# A normal upload must still work, be stored with an extension WE chose, and be served safely
+CODE=$(curl -s -o /tmp/up.json -w "%{http_code}" -X POST "$BASE/api/tasks/$TASK_ID/attachments" \
+  -H "Authorization: Bearer $DEV_TOKEN" -F "file=@$TMPW/smoketest.txt;type=text/plain")
+check "normal .txt upload still works -> 201" "201" "$CODE"
+STORED=$(cat /tmp/up.json | jget attachment.stored_filename)
+ATT_ID=$(cat /tmp/up.json | jget attachment.id)
+
+curl -s -D /tmp/h_download.txt -o /dev/null "$BASE/api/attachments/$ATT_ID/download" -H "Authorization: Bearer $DEV_TOKEN"
+NOSNIFF=$(grep -i '^x-content-type-options:' /tmp/h_download.txt | tr -d '\r' | awk '{print tolower($2)}')
+check "download route sends X-Content-Type-Options: nosniff" "nosniff" "$NOSNIFF"
+
+curl -s -I "$BASE/uploads/$STORED" -D /tmp/h_static.txt -o /dev/null
+NOSNIFF=$(grep -i '^x-content-type-options:' /tmp/h_static.txt | tr -d '\r' | awk '{print tolower($2)}')
+check "/uploads sends X-Content-Type-Options: nosniff" "nosniff" "$NOSNIFF"
+DISP=$(grep -i '^content-disposition:' /tmp/h_static.txt | tr -d '\r' | awk '{print tolower($2)}' | tr -d ';')
+check "/uploads forces download (Content-Disposition: attachment)" "attachment" "$DISP"
+
+curl -s -o /dev/null -X DELETE "$BASE/api/attachments/$ATT_ID" -H "Authorization: Bearer $DEV_TOKEN"
+
 echo "== 26. Cleanup: delete QA task and project =="
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/tasks/$TASK_ID" -H "Authorization: Bearer $MANAGER_TOKEN")
 check "delete task -> 200" "200" "$CODE"
