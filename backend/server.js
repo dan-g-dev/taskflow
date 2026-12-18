@@ -57,14 +57,7 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', app: 'TaskFlow', version: '1.0.0' });
 });
 
-// Serve uploaded files (attachments) statically
-app.use('/uploads', express.static(require('path').join(__dirname, process.env.UPLOAD_DIR || 'uploads'), {
-  // Never let the browser render an upload as a page: force a download and forbid MIME sniffing
-  setHeaders: (res) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Disposition', 'attachment');
-  }
-}));
+// Uploads are NOT served statically: files are only reachable via GET /api/attachments/:id/download
 
 app.use('/api/auth', authRoutes);
 app.use('/api/organization', organizationRoutes);

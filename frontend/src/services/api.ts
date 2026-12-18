@@ -394,6 +394,18 @@ export const api = {
     request<{ success: boolean; message: string }>(`/api/attachments/${id}`, {
       method: "DELETE",
     }),
+  // A plain <a href> cannot send the Authorization header, so fetch with the token and save the blob
+  downloadAttachment: async (id: string, filename: string) => {
+    const res = await fetch(`${API_BASE}/api/attachments/${id}/download`, {
+      headers: { Authorization: `Bearer ${tokenStorage.get()}` },
+    });
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await res.blob());
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  },
 
   // Notifications
   listNotifications: () =>
