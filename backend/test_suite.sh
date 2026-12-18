@@ -320,6 +320,22 @@ check "Challenge 4: download from another org -> 404" "404" "$CODE"
 
 curl -s -o /dev/null -X DELETE "$BASE/api/attachments/$ATT_ID" -H "Authorization: Bearer $DEV_TOKEN"
 
+echo "== 25d. Challenge 6: Kanban order sticks and positions stay clean =="
+mk() { curl -s -X POST "$BASE/api/tasks" -H "Content-Type: application/json" -H "Authorization: Bearer $DEV_TOKEN" \
+  -d "{\"projectId\":\"$PROJECT_ID\",\"title\":\"$1\"}" | jget task.id; }
+mv_task() { curl -s -o /dev/null -X PATCH "$BASE/api/tasks/$1/status" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $DEV_TOKEN" -d "{\"status\":\"$2\",\"position\":$3}"; }
+board() { curl -s "$BASE/api/tasks/board?projectId=$PROJECT_ID" -H "Authorization: Bearer $DEV_TOKEN" | jget "board.$1.map(t=>t.$2).join(',')"; }
+K_A=$(mk K-A); K_B=$(mk K-B); K_C=$(mk K-C)
+
+mv_task $K_C TODO 0
+check "drag a card to the top of its own column" "K-C,K-A,K-B" "$(board TODO title)"
+check "positions are renumbered 0,1,2 with no ties" "0,1,2" "$(board TODO position)"
+
+mv_task $K_B DONE 0
+check "drop a card at the top of another column" "K-B,QA task 1" "$(board DONE title)"
+check "destination column positions renumbered 0,1" "0,1" "$(board DONE position)"
+
 echo "== 26. Cleanup: delete QA task and project =="
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/tasks/$TASK_ID" -H "Authorization: Bearer $MANAGER_TOKEN")
 check "delete task -> 200" "200" "$CODE"
