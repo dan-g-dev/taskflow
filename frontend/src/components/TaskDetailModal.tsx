@@ -448,16 +448,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <a
-                              href={att.file_path}
-                              download
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              onClick={() => api.downloadAttachment(att.id, att.original_name).catch((e: any) => alert(e.message))}
                               className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-slate-200 rounded transition-colors"
                               title="Download Attachment"
                             >
                               <Download className="w-3.5 h-3.5" />
-                            </a>
+                            </button>
                             <button
                               onClick={() => handleDeleteAttachment(att.id)}
                               className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors"

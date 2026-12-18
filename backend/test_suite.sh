@@ -311,11 +311,12 @@ curl -s -D /tmp/h_download.txt -o /dev/null "$BASE/api/attachments/$ATT_ID/downl
 NOSNIFF=$(grep -i '^x-content-type-options:' /tmp/h_download.txt | tr -d '\r' | awk '{print tolower($2)}')
 check "download route sends X-Content-Type-Options: nosniff" "nosniff" "$NOSNIFF"
 
-curl -s -I "$BASE/uploads/$STORED" -D /tmp/h_static.txt -o /dev/null
-NOSNIFF=$(grep -i '^x-content-type-options:' /tmp/h_static.txt | tr -d '\r' | awk '{print tolower($2)}')
-check "/uploads sends X-Content-Type-Options: nosniff" "nosniff" "$NOSNIFF"
-DISP=$(grep -i '^content-disposition:' /tmp/h_static.txt | tr -d '\r' | awk '{print tolower($2)}' | tr -d ';')
-check "/uploads forces download (Content-Disposition: attachment)" "attachment" "$DISP"
+CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/uploads/$STORED")
+check "Challenge 4: direct /uploads URL is not served (404)" "404" "$CODE"
+CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/attachments/$ATT_ID/download")
+check "Challenge 4: download without a token -> 401" "401" "$CODE"
+CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/attachments/$ATT_ID/download" -H "Authorization: Bearer $NEWORG_TOKEN")
+check "Challenge 4: download from another org -> 404" "404" "$CODE"
 
 curl -s -o /dev/null -X DELETE "$BASE/api/attachments/$ATT_ID" -H "Authorization: Bearer $DEV_TOKEN"
 
