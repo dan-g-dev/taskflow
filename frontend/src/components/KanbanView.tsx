@@ -122,9 +122,17 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
     }
 
     const task = tasks.find((t) => t.id === taskId);
-    if (task && task.status !== targetStatus) {
-      onUpdateTaskStatus(taskId, targetStatus);
-    }
+    if (!task) return;
+
+    // Where it was dropped: the index of the card it was dropped on (or the end of the column)
+    const column = tasks.filter((t) => t.status === targetStatus && t.project_id === task.project_id);
+    const overIndex = column.findIndex((t) => t.id === over.id);
+    const position = overIndex >= 0 ? overIndex : column.length;
+
+    // Same column and nothing actually moved (dropped on itself or on empty column space)
+    if (task.status === targetStatus && (overIndex < 0 || overIndex === column.findIndex((t) => t.id === taskId))) return;
+
+    onUpdateTaskStatus(taskId, targetStatus, position);
   };
 
   return (
