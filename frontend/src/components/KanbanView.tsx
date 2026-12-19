@@ -319,6 +319,8 @@ const DraggableTaskCard: React.FC<{ task: Task; onSelect: () => void }> = ({ tas
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id
   });
+  // Cards must also be drop targets, otherwise `over` is always a column and the index is unknown
+  const { setNodeRef: setDropRef } = useDroppable({ id: task.id });
 
   const style = transform
     ? {
@@ -329,7 +331,10 @@ const DraggableTaskCard: React.FC<{ task: Task; onSelect: () => void }> = ({ tas
 
   return (
     <div
-      ref={setNodeRef}
+      ref={(node) => {
+        setNodeRef(node);
+        setDropRef(node);
+      }}
       style={style}
       {...attributes}
       {...listeners}
