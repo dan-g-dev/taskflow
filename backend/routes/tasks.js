@@ -356,11 +356,22 @@ router.patch(
     if (!existing)
       return res.status(404).json({ success: false, error: "Task not found" });
 
-    await pool.query("UPDATE tasks SET status = ?, position = ? WHERE id = ?", [
-      status,
-      position ?? existing.position,
-      req.params.id,
-    ]);
+    // Insert the task at `position` in its new column and renumber that whole column 0..n-1,
+    // so the other cards shift instead of keeping stale positions. Without a position it goes last.
+    const [others] = await pool.query(
+      "SELECT id FROM tasks WHERE project_id = ? AND status = ? AND id != ? ORDER BY position ASC, created_at DESC",
+      [existing.project_id, status, existing.id],
+    );
+    const ids = others.map((r) => r.id);
+    const at = Number.isInteger(position)
+      ? Math.min(Math.max(position, 0), ids.length)
+      : ids.length;
+    ids.splice(at, 0, existing.id);
+    const marks = ids.map(() => "?").join(",");
+    await pool.query(
+      `UPDATE tasks SET status = ?, position = FIELD(id, ${marks}) - 1 WHERE id IN (${marks})`,
+      [status, ...ids, ...ids],
+    );
 
     await logActivity({
       organizationId: req.user.organization_id,
