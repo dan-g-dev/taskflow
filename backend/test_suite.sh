@@ -336,6 +336,41 @@ mv_task $K_B DONE 0
 check "drop a card at the top of another column" "K-B,QA task 1" "$(board DONE title)"
 check "destination column positions renumbered 0,1" "0,1" "$(board DONE position)"
 
+echo "== 25e. Challenge 5: removing a user deactivates them and keeps their work =="
+TMP_EMAIL="qa.removed.$RANDOM@example.com"
+curl -s -o /tmp/tmpuser.json -X POST "$BASE/api/organization/users" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -d "{\"firstName\":\"QA\",\"lastName\":\"Removed\",\"email\":\"$TMP_EMAIL\",\"password\":\"password123\",\"role\":\"MANAGER\"}"
+TMP_ID=$(cat /tmp/tmpuser.json | jget user.id)
+curl -s -o /tmp/tmplogin.json -X POST "$BASE/api/auth/login" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$TMP_EMAIL\",\"password\":\"password123\"}"
+TMP_TOKEN=$(cat /tmp/tmplogin.json | jget token)
+curl -s -o /tmp/tmpproj.json -X POST "$BASE/api/projects" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TMP_TOKEN" -d '{"name":"QA Removed User Project"}'
+TMP_PROJECT=$(cat /tmp/tmpproj.json | jget project.id)
+
+CODE=$(curl -s -o /dev/null -w "%{http_code}" -X DELETE "$BASE/api/organization/users/$TMP_ID" -H "Authorization: Bearer $ADMIN_TOKEN")
+check "admin removes a user -> 200" "200" "$CODE"
+
+CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE/api/auth/login" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$TMP_EMAIL\",\"password\":\"password123\"}")
+check "removed user can no longer log in -> 401" "401" "$CODE"
+
+CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/projects" -H "Authorization: Bearer $TMP_TOKEN")
+check "removed user's old token is rejected -> 401" "401" "$CODE"
+
+HIDDEN=$(curl -s "$BASE/api/organization/users" -H "Authorization: Bearer $ADMIN_TOKEN" | jget "users.some(u => u.id == $TMP_ID)")
+check "removed user is hidden from the users list" "false" "$HIDDEN"
+
+CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/projects/$TMP_PROJECT" -H "Authorization: Bearer $ADMIN_TOKEN")
+check "the removed user's project is kept -> 200" "200" "$CODE"
+
+CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE/api/auth/register" -H "Content-Type: application/json" \
+  -d "{\"firstName\":\"Re\",\"lastName\":\"Use\",\"email\":\"$TMP_EMAIL\",\"password\":\"password123\"}")
+check "removed user's email cannot be registered again -> 409" "409" "$CODE"
+
+curl -s -o /dev/null -X DELETE "$BASE/api/projects/$TMP_PROJECT" -H "Authorization: Bearer $ADMIN_TOKEN"
+
 echo "== 26. Cleanup: delete QA task and project =="
 CODE=$(curl -s -o /tmp/t.json -w "%{http_code}" -X DELETE "$BASE/api/tasks/$TASK_ID" -H "Authorization: Bearer $MANAGER_TOKEN")
 check "delete task -> 200" "200" "$CODE"

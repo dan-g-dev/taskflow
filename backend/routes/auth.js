@@ -97,7 +97,7 @@ router.post('/login', asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, error: 'Email and password are required' });
   }
 
-  const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email]);
+  const [rows] = await pool.query('SELECT * FROM users WHERE email = ? AND deleted_at IS NULL', [email]);
   if (rows.length === 0) {
     return res.status(401).json({ success: false, error: 'Invalid email or password' });
   }

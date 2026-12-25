@@ -18,7 +18,7 @@ async function authenticateUser(req, res, next) {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
 
     const [rows] = await pool.query(
-      'SELECT id, organization_id, first_name, last_name, email, role, avatar_color, created_at FROM users WHERE id = ?',
+      'SELECT id, organization_id, first_name, last_name, email, role, avatar_color, created_at FROM users WHERE id = ? AND deleted_at IS NULL',
       [payload.userId]
     );
 

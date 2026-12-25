@@ -19,7 +19,7 @@ router.get('/', asyncHandler(async (req, res) => {
   const [orgRows] = await pool.query('SELECT * FROM organizations WHERE id = ?', [req.user.organization_id]);
   const [[stats]] = await pool.query(
     `SELECT
-       (SELECT COUNT(*) FROM users WHERE organization_id = ?) AS memberCount,
+       (SELECT COUNT(*) FROM users WHERE organization_id = ? AND deleted_at IS NULL) AS memberCount,
        (SELECT COUNT(*) FROM teams WHERE organization_id = ?) AS teamCount,
        (SELECT COUNT(*) FROM projects WHERE organization_id = ?) AS projectCount`,
     [req.user.organization_id, req.user.organization_id, req.user.organization_id]
@@ -45,7 +45,7 @@ router.put('/', requireRole('ADMIN'), asyncHandler(async (req, res) => {
 // GET /api/organization/users - list all users in my organization
 router.get('/users', asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
-    'SELECT id, organization_id, first_name, last_name, email, role, avatar_color, created_at FROM users WHERE organization_id = ? ORDER BY created_at',
+    'SELECT id, organization_id, first_name, last_name, email, role, avatar_color, created_at FROM users WHERE organization_id = ? AND deleted_at IS NULL ORDER BY created_at',
     [req.user.organization_id]
   );
   res.json({ success: true, users: rows });
@@ -110,13 +110,13 @@ router.put('/users/:id/role', requireRole('ADMIN'), asyncHandler(async (req, res
   res.json({ success: true, user: rows[0] });
 }));
 
-// DELETE /api/organization/users/:id - admin removes a user
+// DELETE /api/organization/users/:id - admin removes (deactivates) a user. The row is kept so history stays intact.
 router.delete('/users/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
   if (Number(req.params.id) === req.user.id) {
     return res.status(400).json({ success: false, error: 'You cannot remove yourself' });
   }
   const [result] = await pool.query(
-    'DELETE FROM users WHERE id = ? AND organization_id = ?',
+    'UPDATE users SET deleted_at = NOW() WHERE id = ? AND organization_id = ? AND deleted_at IS NULL',
     [req.params.id, req.user.organization_id]
   );
   if (result.affectedRows === 0) return res.status(404).json({ success: false, error: 'User not found' });
